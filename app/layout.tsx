@@ -13,10 +13,10 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "Meu Financeiro",
   description: "Organização financeira pessoal",
-  manifest: "/manifest.webmanifest",
+  manifest: "/manifest.json",
   icons: {
-    icon: "/api/pwa-icon/192",
-    apple: "/api/pwa-icon/192",
+    icon: "/icons/icon-192.png",
+    apple: "/icons/icon-192.png",
   },
   appleWebApp: {
     capable: true,
