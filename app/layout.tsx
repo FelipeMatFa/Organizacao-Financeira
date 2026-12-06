@@ -7,11 +7,17 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
+  viewportFit: "cover",
 };
 
 export const metadata: Metadata = {
   title: "Meu Financeiro",
   description: "Organização financeira pessoal",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/api/pwa-icon/192",
+    apple: "/api/pwa-icon/192",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
@@ -29,7 +35,7 @@ export default function RootLayout({
       <body>
         {children}
         <Script id="register-sw" strategy="afterInteractive">
-          {`if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }`}
+          {`if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(() => {}); }`}
         </Script>
       </body>
     </html>

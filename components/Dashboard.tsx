@@ -14,6 +14,7 @@ import {
   Receipt,
   CalendarDays,
   TrendingUp,
+  TrendingDown,
   CreditCard,
   Tags,
   LogOut,
@@ -29,6 +30,7 @@ import {
   MoreHorizontal,
   ShoppingBag,
   Upload,
+  ArrowUpDown,
 } from "lucide-react";
 
 type Item = {
@@ -110,7 +112,31 @@ const money = (value: number) =>
 const today = () => new Date().toLocaleDateString("en-CA");
 const currentMonth = () => today().slice(0, 7);
 
-// Calcula a diferença exata em meses (ex: 2026-09 até 2026-12 = 3 meses)
+function addMonths(yearMonth: string, delta: number): string {
+  const [y, m] = yearMonth.split("-").map(Number);
+  const date = new Date(y, m - 1 + delta, 1);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
+}
+
+function formatDayMonth(yearMonth: string, day: number): string {
+  const [y, m] = yearMonth.split("-").map(Number);
+  const lastDay = new Date(y, m, 0).getDate();
+  const safeDay = Math.min(Math.max(1, day), lastDay);
+  return `${String(safeDay).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
+}
+
+function toIsoDate(yearMonth: string, day: number): string {
+  const [y, m] = yearMonth.split("-").map(Number);
+  const lastDay = new Date(y, m, 0).getDate();
+  const safeDay = Math.min(Math.max(1, day), lastDay);
+  return `${y}-${String(m).padStart(2, "0")}-${String(safeDay).padStart(
+    2,
+    "0"
+  )}`;
+}
+
 function getMonthDiff(purchaseDate: string, targetMonth: string): number {
   if (!purchaseDate || !targetMonth) return 0;
   const [pYear, pMonth] = purchaseDate.slice(0, 7).split("-").map(Number);
@@ -119,7 +145,55 @@ function getMonthDiff(purchaseDate: string, targetMonth: string): number {
   return (tYear - pYear) * 12 + (tMonth - pMonth);
 }
 
-// Redimensiona a imagem anexada do ícone do serviço para ficar leve no banco
+function getCardCycleInfo(card: Item | undefined, targetMonth: string) {
+  if (!card) return null;
+  const closingDay = Number(card.closingDay || 0);
+  const dueDay = Number(card.dueDay || 0);
+  if (!closingDay || !dueDay) return null;
+
+  // Se vence em dia menor/igual ao fechamento (ex: fecha 25, vence 05), o fechamento foi no mês anterior
+  const dueOffset = dueDay > closingDay ? 0 : 1;
+  const closingMonth = addMonths(targetMonth, -dueOffset);
+  const startMonth = addMonths(closingMonth, -1);
+
+  const prevCloseDate = new Date(toIsoDate(closingMonth, closingDay) + "T12:00:00");
+  prevCloseDate.setDate(prevCloseDate.getDate() - 1);
+  const endPeriodDay = prevCloseDate.getDate();
+  const endPeriodMonth = `${prevCloseDate.getFullYear()}-${String(
+    prevCloseDate.getMonth() + 1
+  ).padStart(2, "0")}`;
+
+  const startLabel = formatDayMonth(startMonth, closingDay);
+  const endLabel = formatDayMonth(endPeriodMonth, endPeriodDay);
+  const closeLabel = formatDayMonth(closingMonth, closingDay);
+  const dueLabel = formatDayMonth(targetMonth, dueDay);
+
+  const fullCloseIso = toIsoDate(closingMonth, closingDay);
+  const fullDueIso = toIsoDate(targetMonth, dueDay);
+  const todayIso = today();
+
+  let statusText = "Fatura aberta";
+  let statusClass = "open";
+
+  if (todayIso > fullDueIso) {
+    statusText = "Encerrada";
+    statusClass = "past";
+  } else if (todayIso >= fullCloseIso) {
+    statusText = `Fatura fechada · Pagar dia ${dueLabel}`;
+    statusClass = "closed";
+  } else {
+    statusText = `Aberta · Fecha dia ${closeLabel}`;
+    statusClass = "open";
+  }
+
+  return {
+    periodLabel: `${startLabel} a ${endLabel} (fecha ${closeLabel})`,
+    dueLabel,
+    statusText,
+    statusClass,
+  };
+}
+
 function resizeIconFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -151,22 +225,34 @@ export default function Dashboard() {
   const [error, setError] = useState("");
   const [form, setForm] = useState<Record<string, string>>({});
 
-  // Estados da Home e Modal Rápido
+  // Estados da Home e Modais Gerais
   const [hideBalance, setHideBalance] = useState(false);
-  const [editingBalance, setEditingBalance] = useState(false);
+  const [balanceModalOpen, setBalanceModalOpen] = useState(false);
   const [balanceInput, setBalanceInput] = useState("");
   const [quickModalOpen, setQuickModalOpen] = useState(false);
   const [quickType, setQuickType] = useState<"expense" | "income">("expense");
+
+  // Modais de Investimentos, Contas e Categorias
+  const [investModal, setInvestModal] = useState<null | "new" | "movement">(
+    null
+  );
+  const [movementType, setMovementType] = useState<
+    "aporte" | "valorizacao" | "queda"
+  >("aporte");
+  const [billModalOpen, setBillModalOpen] = useState(false);
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
 
   // Estados específicos da Tela de Cartões
   const [selectedCardId, setSelectedCardId] = useState<string>("");
   const [cardModal, setCardModal] = useState<
     null | "purchase" | "newCard" | "manageCards"
   >(null);
-  const [purchaseMode, setPurchaseMode] = useState<"installment" | "subscription">(
-    "installment"
+  const [purchaseMode, setPurchaseMode] = useState<
+    "installment" | "subscription"
+  >("installment");
+  const [editingPurchaseId, setEditingPurchaseId] = useState<string | null>(
+    null
   );
-  const [editingPurchaseId, setEditingPurchaseId] = useState<string | null>(null);
   const [serviceIconPreview, setServiceIconPreview] = useState<string>("");
 
   async function load() {
@@ -194,7 +280,10 @@ export default function Dashboard() {
   }, [month]);
 
   useEffect(() => {
-    if (data.cards.length > 0 && !data.cards.some((c) => c.id === selectedCardId)) {
+    if (
+      data.cards.length > 0 &&
+      !data.cards.some((c) => c.id === selectedCardId)
+    ) {
       setSelectedCardId(data.cards[0].id);
     }
   }, [data.cards, selectedCardId]);
@@ -290,22 +379,37 @@ export default function Dashboard() {
   const activeCard =
     data.cards.find((c) => c.id === selectedCardId) || data.cards[0];
 
+  const activeCardCycle = getCardCycleInfo(activeCard, month);
+
   const activeCardPurchases = activeCard
     ? data.cardPurchases.filter((p) => p.cardId === activeCard.id)
     : data.cardPurchases;
 
   const monthlyCardCharges = getMonthlyCardItems(
     data.cards.length > 0 ? activeCardPurchases : data.cardPurchases,
-    month
+    month,
+    data.cards
   );
 
-  const cardInstallmentsMonth = cardMonthTotal(data.cardPurchases, month);
+  const cardInstallmentsMonth = cardMonthTotal(
+    data.cardPurchases,
+    month,
+    data.cards
+  );
 
   const activeCardLimit = Number(activeCard?.limit || 0);
   const activeCardUsed = activeCard
-    ? getCardUsedLimit(activeCardPurchases, month)
+    ? getCardUsedLimit(activeCardPurchases, month, data.cards)
     : 0;
   const activeCardAvailable = Math.max(0, activeCardLimit - activeCardUsed);
+
+  const totalAvailableCreditAllCards = data.cards.reduce((sum, card) => {
+    const lim = Number(card.limit || 0);
+    if (lim <= 0) return sum;
+    const purchases = data.cardPurchases.filter((p) => p.cardId === card.id);
+    const used = getCardUsedLimit(purchases, month, data.cards);
+    return sum + Math.max(0, lim - used);
+  }, 0);
 
   const categoryChart = Object.values(
     monthExpensesList.reduce(
@@ -382,19 +486,6 @@ export default function Dashboard() {
     </label>
   );
 
-  const handleSubmit = async (
-    e: React.FormEvent,
-    collection: string,
-    fields: Record<string, any>
-  ) => {
-    e.preventDefault();
-    try {
-      await save(collection, fields);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao salvar.");
-    }
-  };
-
   const handleSaveInitialBalance = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -403,7 +494,7 @@ export default function Dashboard() {
         desiredBalance - totalAllIncome + totalAllExpenses;
 
       await save("accountSettings", { initialBalance: calculatedInitial });
-      setEditingBalance(false);
+      setBalanceModalOpen(false);
     } catch {
       setError("Erro ao atualizar saldo.");
     }
@@ -440,7 +531,6 @@ export default function Dashboard() {
     }
   };
 
-  // Abre modal para criar ou editar compra/assinatura no cartão
   const openPurchaseModal = (existing?: Item) => {
     if (existing) {
       const isSub =
@@ -470,6 +560,30 @@ export default function Dashboard() {
     }
     setCardModal("purchase");
   };
+
+  const openInvestmentMovementModal = (investmentId?: string) => {
+    const targetId = investmentId || data.investments[0]?.id || "";
+    setMovementType("aporte");
+    setForm({
+      investmentId: targetId,
+      deltaAmount: "",
+      movementDate: today(),
+    });
+    setInvestModal("movement");
+  };
+
+  const selectedInvestmentForMovement =
+    data.investments.find((i) => i.id === form.investmentId) ||
+    data.investments[0];
+  const baseInvestmentBalance = Number(
+    selectedInvestmentForMovement?.currentValue || 0
+  );
+  const parsedDelta = Math.abs(Number(form.deltaAmount || 0));
+  const signedDelta = movementType === "queda" ? -parsedDelta : parsedDelta;
+  const previewInvestmentBalance = Math.max(
+    0,
+    baseInvestmentBalance + signedDelta
+  );
 
   const pageTitle =
     [...MAIN_NAV, ...EXTRA_NAV].find((item) => item.id === section)?.label ||
@@ -582,100 +696,126 @@ export default function Dashboard() {
           <div className="panel">Carregando seus dados...</div>
         ) : (
           <>
-            {/* ================= HOME (VISÃO GERAL) ================= */}
+            {/* ================= HOME (ESTILO SANTANDER) ================= */}
             {section === "overview" && (
               <>
-                <section className="bank-card">
-                  <div className="bank-card-header">
-                    <div>
-                      <span className="bank-label">Saldo em conta</span>
-                      <div className="bank-balance-row">
-                        <strong className="bank-balance">
-                          {hideBalance ? "R$ ••••••" : money(currentBankBalance)}
-                        </strong>
-                        <button
-                          type="button"
-                          className="bank-icon-btn"
-                          onClick={() => setHideBalance(!hideBalance)}
-                          title={hideBalance ? "Mostrar saldo" : "Ocultar saldo"}
-                        >
-                          {hideBalance ? <EyeOff size={20} /> : <Eye size={20} />}
-                        </button>
-                        <button
-                          type="button"
-                          className="bank-icon-btn"
-                          onClick={() => {
-                            setBalanceInput(String(currentBankBalance.toFixed(2)));
-                            setEditingBalance(!editingBalance);
-                          }}
-                          title="Ajustar saldo atual"
-                        >
-                          <Pencil size={17} />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="bank-quick-actions">
+                <section className="santander-hero-card">
+                  <div className="sh-top-bar">
+                    <span className="sh-account-pill">Conta corrente</span>
+                    <div className="sh-top-icons">
                       <button
                         type="button"
-                        className="bank-pill-btn income"
-                        onClick={() => {
-                          setForm({});
-                          setQuickType("income");
-                          setQuickModalOpen(true);
-                        }}
+                        className="sh-ghost-icon"
+                        onClick={() => setHideBalance(!hideBalance)}
+                        title={hideBalance ? "Mostrar saldo" : "Ocultar saldo"}
                       >
-                        <ArrowDownLeft size={16} /> Receber
+                        {hideBalance ? <EyeOff size={20} /> : <Eye size={20} />}
                       </button>
                       <button
                         type="button"
-                        className="bank-pill-btn expense"
+                        className="sh-ghost-icon"
                         onClick={() => {
-                          setForm({});
-                          setQuickType("expense");
-                          setQuickModalOpen(true);
+                          setBalanceInput(String(currentBankBalance.toFixed(2)));
+                          setBalanceModalOpen(true);
                         }}
+                        title="Ajustar saldo"
                       >
-                        <ArrowUpRight size={16} /> Gastar
+                        <Pencil size={18} />
                       </button>
                     </div>
                   </div>
 
-                  {editingBalance && (
-                    <form
-                      className="balance-edit-form"
-                      onSubmit={handleSaveInitialBalance}
-                    >
-                      <input
-                        type="number"
-                        step="0.01"
-                        required
-                        placeholder="Informe o saldo atual da conta"
-                        value={balanceInput}
-                        onChange={(e) => setBalanceInput(e.target.value)}
-                      />
-                      <button type="submit" className="primary">
-                        Salvar saldo
-                      </button>
-                      <button
-                        type="button"
-                        className="secondary"
-                        onClick={() => setEditingBalance(false)}
-                      >
-                        Cancelar
-                      </button>
-                    </form>
-                  )}
+                  <div className="sh-center-block">
+                    <span className="sh-label">Saldo total</span>
+                    <strong className="sh-main-balance">
+                      {hideBalance ? "R$ ••••••" : money(currentBankBalance)}
+                    </strong>
 
-                  <div className="bank-card-footer">
-                    <div>
-                      <small>Entradas ({month})</small>
-                      <span className="pos">+{money(incomes)}</span>
+                    {totalAvailableCreditAllCards > 0 && (
+                      <span className="sh-subline">
+                        Saldo + Limite:{" "}
+                        <b>
+                          {hideBalance
+                            ? "R$ ••••••"
+                            : money(
+                                currentBankBalance +
+                                  totalAvailableCreditAllCards
+                              )}
+                        </b>
+                      </span>
+                    )}
+
+                    <div className="sh-month-flow">
+                      <span>
+                        Entradas: <b className="pos">+{money(incomes)}</b>
+                      </span>
+                      <span>•</span>
+                      <span>
+                        Saídas: <b className="neg">-{money(expenses)}</b>
+                      </span>
                     </div>
-                    <div>
-                      <small>Saídas ({month})</small>
-                      <span className="neg">-{money(expenses)}</span>
-                    </div>
+
+                    <button
+                      type="button"
+                      className="sh-extract-link"
+                      onClick={() => setSection("transactions")}
+                    >
+                      Acessar extrato
+                    </button>
+                  </div>
+
+                  <div className="sh-circle-actions">
+                    <button
+                      type="button"
+                      className="sh-circle-item"
+                      onClick={() => {
+                        setForm({});
+                        setQuickType("income");
+                        setQuickModalOpen(true);
+                      }}
+                    >
+                      <span className="sh-circle">
+                        <ArrowDownLeft size={22} />
+                      </span>
+                      <small>Receber</small>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="sh-circle-item"
+                      onClick={() => {
+                        setForm({});
+                        setQuickType("expense");
+                        setQuickModalOpen(true);
+                      }}
+                    >
+                      <span className="sh-circle">
+                        <ArrowUpRight size={22} />
+                      </span>
+                      <small>Gastar</small>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="sh-circle-item"
+                      onClick={() => setSection("cards")}
+                    >
+                      <span className="sh-circle">
+                        <CreditCard size={21} />
+                      </span>
+                      <small>Cartões</small>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="sh-circle-item"
+                      onClick={() => setSection("investments")}
+                    >
+                      <span className="sh-circle">
+                        <TrendingUp size={21} />
+                      </span>
+                      <small>Investir</small>
+                    </button>
                   </div>
                 </section>
 
@@ -775,62 +915,64 @@ export default function Dashboard() {
             {/* ================= MENU GASTOS ================= */}
             {section === "transactions" && (
               <>
-                <section className="highlight-stat-banner">
-                  <div className="highlight-stat-info">
-                    <span className="highlight-eyebrow">
-                      TOTAL NO MÊS ({month})
+                <section className="santander-hero-card expense-theme">
+                  <div className="sh-top-bar">
+                    <span className="sh-account-pill">Resumo ({month})</span>
+                    <div className="sh-top-icons">
+                      <button
+                        type="button"
+                        className="sh-ghost-icon"
+                        onClick={() => setHideBalance(!hideBalance)}
+                        title={hideBalance ? "Mostrar valor" : "Ocultar valor"}
+                      >
+                        {hideBalance ? <EyeOff size={20} /> : <Eye size={20} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="sh-center-block">
+                    <span className="sh-label">Total gasto no mês</span>
+                    <strong className="sh-main-balance">
+                      {hideBalance ? "R$ ••••••" : money(expenses)}
+                    </strong>
+                    <span className="sh-subline">
+                      {monthExpensesList.length} lançamento(s) registrado(s)
                     </span>
-                    <h2>Gastos registrados</h2>
-                    <strong className="highlight-value">{money(expenses)}</strong>
                   </div>
-                  <div className="highlight-stat-icon">
-                    <Receipt size={32} />
-                  </div>
-                </section>
 
-                <section className="panel">
-                  <h2>Registrar gasto</h2>
-                  <form
-                    className="form-grid"
-                    onSubmit={(e) =>
-                      handleSubmit(e, "transactions", {
-                        kind: "expense",
-                        date: form.date || today(),
-                        description: form.description,
-                        amount: Number(form.amount),
-                        category: form.category || "Outros",
-                        paymentMethod: form.paymentMethod || "Débito",
-                        notes: form.notes || "",
-                      })
-                    }
-                  >
-                    {renderInput("description", "Descrição")}
-                    {renderInput("amount", "Valor (R$)", "number", "0,00")}
-                    {renderInput("date", "Data", "date")}
-                    {renderSelect(
-                      "category",
-                      "Categoria",
-                      data.categories
-                        .map((item) => item.name)
-                        .concat(data.categories.length ? [] : ["Outros"])
-                    )}
-                    {renderSelect("paymentMethod", "Forma de pagamento", [
-                      "Débito",
-                      "Pix",
-                      "Dinheiro",
-                      "Transferência",
-                      "Outro",
-                    ])}
-                    <button className="primary">
-                      <Plus size={16} /> Salvar gasto
+                  <div className="sh-circle-actions two-actions">
+                    <button
+                      type="button"
+                      className="sh-circle-item"
+                      onClick={() => {
+                        setForm({});
+                        setQuickType("expense");
+                        setQuickModalOpen(true);
+                      }}
+                    >
+                      <span className="sh-circle">
+                        <Plus size={22} />
+                      </span>
+                      <small>Novo gasto</small>
                     </button>
-                  </form>
+
+                    <button
+                      type="button"
+                      className="sh-circle-item"
+                      onClick={() => setSection("categories")}
+                    >
+                      <span className="sh-circle">
+                        <Tags size={20} />
+                      </span>
+                      <small>Categorias</small>
+                    </button>
+                  </div>
                 </section>
 
                 <section className="panel">
-                  <h2>Extrato de gastos e recebimentos ({month})</h2>
+                  <h2>Gastos registrados ({month})</h2>
                   <TransactionsRows
-                    items={monthTransactions}
+                    items={monthExpensesList}
                     remove={remove}
                   />
                 </section>
@@ -840,40 +982,23 @@ export default function Dashboard() {
             {/* ================= CONTAS A PAGAR ================= */}
             {section === "bills" && (
               <>
-                <section className="panel">
-                  <h2>Cadastrar conta a pagar / boleto</h2>
-                  <p className="muted small">
-                    Use para valores programados ou boletos que sairão da sua conta.
-                  </p>
-                  <form
-                    className="form-grid"
-                    onSubmit={(e) =>
-                      handleSubmit(e, "bills", {
-                        description: form.description,
-                        amount: Number(form.amount),
-                        dueDate: form.dueDate || today(),
-                        status: form.status || "pendente",
-                        payer: form.payer || "",
-                        notes: form.notes || "",
-                      })
-                    }
+                <div className="section-action-bar">
+                  <Stat
+                    title="Total pendente a pagar"
+                    value={money(pendingBillsTotal)}
+                    icon={<CalendarDays />}
+                  />
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => {
+                      setForm({ dueDate: today(), status: "pendente" });
+                      setBillModalOpen(true);
+                    }}
                   >
-                    {renderInput("description", "Descrição")}
-                    {renderInput("amount", "Valor (R$)", "number")}
-                    {renderInput("dueDate", "Vencimento", "date")}
-                    {renderInput(
-                      "payer",
-                      "Beneficiário (opcional)",
-                      "text",
-                      "",
-                      false
-                    )}
-                    {renderSelect("status", "Situação", ["pendente", "pago"])}
-                    <button className="primary">
-                      <Plus size={16} /> Adicionar conta
-                    </button>
-                  </form>
-                </section>
+                    <Plus size={18} /> Nova conta / boleto
+                  </button>
+                </div>
 
                 <section className="panel">
                   <h2>Contas a pagar</h2>
@@ -903,37 +1028,27 @@ export default function Dashboard() {
                   />
                 </div>
 
-                <section className="panel">
-                  <h2>Atualizar investimento</h2>
-                  <form
-                    className="form-grid"
-                    onSubmit={(e) =>
-                      handleSubmit(e, "investments", {
-                        name: form.name,
-                        type: form.type || "Renda fixa",
-                        currentValue: Number(form.currentValue),
-                        institution: form.institution || "",
-                      })
-                    }
+                <div className="invest-actions-row">
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={data.investments.length === 0}
+                    onClick={() => openInvestmentMovementModal()}
                   >
-                    {renderInput("name", "Nome do investimento")}
-                    {renderInput("currentValue", "Saldo atual (R$)", "number")}
-                    {renderSelect("type", "Tipo", [
-                      "Renda fixa",
-                      "Ações",
-                      "FIIs",
-                      "ETF",
-                      "Criptomoedas",
-                      "Fundos",
-                      "Previdência",
-                      "Outro",
-                    ])}
-                    {renderInput("institution", "Instituição/corretora")}
-                    <button className="primary">
-                      <Plus size={16} /> Salvar investimento
-                    </button>
-                  </form>
-                </section>
+                    <ArrowUpDown size={18} /> Registrar aporte ou variação
+                  </button>
+
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      setForm({ type: "Renda fixa" });
+                      setInvestModal("new");
+                    }}
+                  >
+                    <Plus size={18} /> Novo investimento
+                  </button>
+                </div>
 
                 <section className="panel">
                   <h2>Carteira por tipo</h2>
@@ -964,12 +1079,81 @@ export default function Dashboard() {
                     <Empty>Nenhum investimento cadastrado.</Empty>
                   )}
 
-                  <Rows
-                    items={data.investments}
-                    remove={remove}
-                    collection="investments"
-                    fields={["name", "type", "institution", "currentValue"]}
-                  />
+                  {data.investments.length > 0 && (
+                    <div className="table-wrap" style={{ marginTop: 12 }}>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Nome / Tipo</th>
+                            <th>Instituição</th>
+                            <th>Saldo atual</th>
+                            <th>Última alteração</th>
+                            <th />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {data.investments.map((inv) => {
+                            const delta = Number(inv.lastChangeAmount || 0);
+                            const changeLabel =
+                              inv.lastChangeType === "aporte"
+                                ? "Aporte"
+                                : inv.lastChangeType === "valorizacao"
+                                ? "Valorização"
+                                : inv.lastChangeType === "queda"
+                                ? "Queda"
+                                : "";
+
+                            return (
+                              <tr key={inv.id}>
+                                <td>
+                                  <b>{inv.name}</b>
+                                  <div className="muted" style={{ fontSize: 11 }}>
+                                    {inv.type}
+                                  </div>
+                                </td>
+                                <td>{inv.institution || "—"}</td>
+                                <td>
+                                  <b>{money(Number(inv.currentValue || 0))}</b>
+                                </td>
+                                <td>
+                                  {delta !== 0 ? (
+                                    <span className={delta > 0 ? "pos" : "neg"}>
+                                      {delta > 0 ? "+" : ""}
+                                      {money(delta)}{" "}
+                                      {changeLabel ? `(${changeLabel})` : ""}
+                                    </span>
+                                  ) : (
+                                    <span className="muted">—</span>
+                                  )}
+                                </td>
+                                <td style={{ textAlign: "right" }}>
+                                  <button
+                                    type="button"
+                                    className="icon-button"
+                                    style={{ color: "#8b7cff" }}
+                                    title="Registrar aporte, valorização ou queda"
+                                    onClick={() =>
+                                      openInvestmentMovementModal(inv.id)
+                                    }
+                                  >
+                                    <ArrowUpDown size={16} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-button"
+                                    title="Excluir investimento"
+                                    onClick={() => remove("investments", inv.id)}
+                                  >
+                                    <Trash2 size={16} />
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </section>
 
                 <section className="panel">
@@ -1019,7 +1203,6 @@ export default function Dashboard() {
                   </div>
                 )}
 
-                {/* 1. CARTÃO VISUAL ROXO COM CRÉDITO DISPONÍVEL */}
                 <div className="visual-credit-card">
                   <div className="vcc-top">
                     <div>
@@ -1033,14 +1216,36 @@ export default function Dashboard() {
                       </strong>
                       {activeCard && activeCardLimit > 0 && (
                         <small className="vcc-sublimit">
-                          Limite: {money(activeCardLimit)} · Fatura {month}:{" "}
-                          {money(cardMonthTotal(activeCardPurchases, month))}
+                          Limite: {money(activeCardLimit)} · Fatura ({month}):{" "}
+                          <b>
+                            {money(
+                              cardMonthTotal(
+                                activeCardPurchases,
+                                month,
+                                data.cards
+                              )
+                            )}
+                          </b>
+                        </small>
+                      )}
+                      {activeCardCycle && (
+                        <small className="vcc-cycle-period">
+                          Período: {activeCardCycle.periodLabel}
                         </small>
                       )}
                     </div>
-                    {activeCard && (
-                      <span className="vcc-card-name">{activeCard.name}</span>
-                    )}
+                    <div className="vcc-top-right">
+                      {activeCard && (
+                        <span className="vcc-card-name">{activeCard.name}</span>
+                      )}
+                      {activeCardCycle && (
+                        <span
+                          className={`vcc-status-badge ${activeCardCycle.statusClass}`}
+                        >
+                          {activeCardCycle.statusText}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="vcc-chip" aria-hidden="true">
@@ -1074,7 +1279,6 @@ export default function Dashboard() {
                   </div>
                 </div>
 
-                {/* 2. 4 BOTÕES CIRCULARES DE AÇÃO */}
                 <div className="vcc-actions-grid">
                   <button
                     type="button"
@@ -1127,10 +1331,21 @@ export default function Dashboard() {
                   </button>
                 </div>
 
-                {/* 3. LISTA DE COBRANÇAS NO MÊS COM PROGRESSO DE PARCELAS */}
                 <section className="vcc-transactions-section">
                   <div className="vcc-section-head">
-                    <h2>Cobranças em {month}</h2>
+                    <div>
+                      <h2>
+                        Fatura{" "}
+                        {activeCardCycle
+                          ? `(vence ${activeCardCycle.dueLabel})`
+                          : month}
+                      </h2>
+                      {activeCardCycle && (
+                        <small className="muted" style={{ fontSize: 12 }}>
+                          Compras entre {activeCardCycle.periodLabel}
+                        </small>
+                      )}
+                    </div>
                     <span>
                       Total:{" "}
                       <b>
@@ -1147,7 +1362,7 @@ export default function Dashboard() {
                   {monthlyCardCharges.length === 0 ? (
                     <div className="panel">
                       <Empty>
-                        Nenhuma parcela ou assinatura cobrada neste mês.
+                        Nenhuma parcela ou assinatura cobrada neste período.
                       </Empty>
                     </div>
                   ) : (
@@ -1207,24 +1422,23 @@ export default function Dashboard() {
             {/* ================= CATEGORIAS ================= */}
             {section === "categories" && (
               <>
-                <section className="panel">
-                  <h2>Nova categoria</h2>
-                  <form
-                    className="form-grid"
-                    onSubmit={(e) =>
-                      handleSubmit(e, "categories", {
-                        name: form.name.trim(),
-                        kind: form.kind || "gasto",
-                      })
-                    }
+                <div className="section-action-bar">
+                  <Stat
+                    title="Categorias cadastradas"
+                    value={String(data.categories.length)}
+                    icon={<Tags />}
+                  />
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => {
+                      setForm({ kind: "gasto" });
+                      setCategoryModalOpen(true);
+                    }}
                   >
-                    {renderInput("name", "Nome da categoria")}
-                    {renderSelect("kind", "Aplicação", ["gasto", "investimento"])}
-                    <button className="primary">
-                      <Plus size={16} /> Criar categoria
-                    </button>
-                  </form>
-                </section>
+                    <Plus size={18} /> Nova categoria
+                  </button>
+                </div>
 
                 <section className="panel">
                   <h2>Suas categorias</h2>
@@ -1291,7 +1505,7 @@ export default function Dashboard() {
         </button>
       </nav>
 
-      {/* ================= MODAL RÁPIDO (+ GASTOS OU RECEBIMENTOS) ================= */}
+      {/* ================= MODAL 1: NOVO LANÇAMENTO (+ GASTOS OU RECEBIMENTOS) ================= */}
       {quickModalOpen && (
         <div
           className="modal-backdrop"
@@ -1374,7 +1588,355 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* ================= MODAL DE COMPRA OU ASSINATURA NO CARTÃO ================= */}
+      {/* ================= MODAL 2: AJUSTAR SALDO DA CONTA ================= */}
+      {balanceModalOpen && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setBalanceModalOpen(false)}
+        >
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Ajustar saldo em conta</h3>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setBalanceModalOpen(false)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form className="stack" onSubmit={handleSaveInitialBalance}>
+              <label>
+                Saldo atual disponível (R$)
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  placeholder="0,00"
+                  value={balanceInput}
+                  onChange={(e) => setBalanceInput(e.target.value)}
+                />
+              </label>
+
+              <button type="submit" className="primary">
+                Salvar novo saldo
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL 3: MOVIMENTAÇÃO DE INVESTIMENTO ================= */}
+      {investModal === "movement" && (
+        <div className="modal-backdrop" onClick={() => setInvestModal(null)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Atualizar valor do investimento</h3>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setInvestModal(null)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="three-tabs">
+              <button
+                type="button"
+                className={movementType === "aporte" ? "active income-tab" : ""}
+                onClick={() => setMovementType("aporte")}
+              >
+                + Aporte
+              </button>
+              <button
+                type="button"
+                className={
+                  movementType === "valorizacao" ? "active income-tab" : ""
+                }
+                onClick={() => setMovementType("valorizacao")}
+              >
+                ↗ Valorização
+              </button>
+              <button
+                type="button"
+                className={movementType === "queda" ? "active expense-tab" : ""}
+                onClick={() => setMovementType("queda")}
+              >
+                ↘ Queda
+              </button>
+            </div>
+
+            <form
+              className="stack"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!selectedInvestmentForMovement) return;
+                try {
+                  await update(
+                    "investments",
+                    selectedInvestmentForMovement.id,
+                    {
+                      name: selectedInvestmentForMovement.name,
+                      type: selectedInvestmentForMovement.type,
+                      institution:
+                        selectedInvestmentForMovement.institution || "",
+                      currentValue: previewInvestmentBalance,
+                      lastChangeType: movementType,
+                      lastChangeAmount: signedDelta,
+                      lastChangeDate: form.movementDate || today(),
+                    }
+                  );
+                  setInvestModal(null);
+                } catch (err) {
+                  setError(
+                    err instanceof Error
+                      ? err.message
+                      : "Erro ao atualizar investimento."
+                  );
+                }
+              }}
+            >
+              <label>
+                Investimento
+                <select
+                  value={
+                    form.investmentId ||
+                    selectedInvestmentForMovement?.id ||
+                    ""
+                  }
+                  onChange={(e) => setField("investmentId", e.target.value)}
+                >
+                  {data.investments.map((inv) => (
+                    <option key={inv.id} value={inv.id}>
+                      {inv.name} ({inv.institution || inv.type}) —{" "}
+                      {money(Number(inv.currentValue || 0))}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {renderInput(
+                "deltaAmount",
+                movementType === "aporte"
+                  ? "Quanto você aportou? (R$)"
+                  : movementType === "valorizacao"
+                  ? "Quanto valorizou? (R$)"
+                  : "Quanto caiu? (R$)",
+                "number",
+                "0,00"
+              )}
+
+              {renderInput("movementDate", "Data", "date")}
+
+              <div className="preview-balance-box">
+                <div>
+                  <small>Saldo atual</small>
+                  <span>{money(baseInvestmentBalance)}</span>
+                </div>
+                <div>
+                  <small>Novo saldo</small>
+                  <strong className={movementType === "queda" ? "neg" : "pos"}>
+                    {money(previewInvestmentBalance)}
+                  </strong>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className={`primary ${
+                  movementType !== "queda" ? "btn-income" : ""
+                }`}
+              >
+                {movementType === "aporte" ? (
+                  <>
+                    <Plus size={18} /> Confirmar aporte
+                  </>
+                ) : movementType === "valorizacao" ? (
+                  <>
+                    <TrendingUp size={18} /> Confirmar valorização
+                  </>
+                ) : (
+                  <>
+                    <TrendingDown size={18} /> Confirmar queda
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL 4: NOVO INVESTIMENTO ================= */}
+      {investModal === "new" && (
+        <div className="modal-backdrop" onClick={() => setInvestModal(null)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Novo investimento</h3>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setInvestModal(null)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form
+              className="stack"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  await save("investments", {
+                    name: form.name,
+                    type: form.type || "Renda fixa",
+                    currentValue: Number(form.currentValue),
+                    institution: form.institution || "",
+                  });
+                  setInvestModal(null);
+                } catch (err) {
+                  setError(
+                    err instanceof Error ? err.message : "Erro ao salvar."
+                  );
+                }
+              }}
+            >
+              {renderInput(
+                "name",
+                "Nome do investimento",
+                "text",
+                "Ex: CDB Santander, Tesouro Selic..."
+              )}
+              {renderInput("currentValue", "Saldo inicial (R$)", "number", "0,00")}
+              {renderSelect("type", "Tipo", [
+                "Renda fixa",
+                "Ações",
+                "FIIs",
+                "ETF",
+                "Criptomoedas",
+                "Fundos",
+                "Previdência",
+                "Outro",
+              ])}
+              {renderInput(
+                "institution",
+                "Instituição / corretora",
+                "text",
+                "Ex: Santander"
+              )}
+
+              <button type="submit" className="primary">
+                <Plus size={18} /> Salvar investimento
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL 5: NOVA CONTA A PAGAR ================= */}
+      {billModalOpen && (
+        <div className="modal-backdrop" onClick={() => setBillModalOpen(false)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Nova conta a pagar / boleto</h3>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setBillModalOpen(false)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form
+              className="stack"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  await save("bills", {
+                    description: form.description,
+                    amount: Number(form.amount),
+                    dueDate: form.dueDate || today(),
+                    status: form.status || "pendente",
+                    payer: form.payer || "",
+                    notes: form.notes || "",
+                  });
+                  setBillModalOpen(false);
+                } catch (err) {
+                  setError(
+                    err instanceof Error ? err.message : "Erro ao salvar."
+                  );
+                }
+              }}
+            >
+              {renderInput("description", "Descrição", "text", "Ex: Luz, Internet...")}
+              {renderInput("amount", "Valor (R$)", "number", "0,00")}
+              {renderInput("dueDate", "Vencimento", "date")}
+              {renderInput(
+                "payer",
+                "Beneficiário (opcional)",
+                "text",
+                "",
+                false
+              )}
+              {renderSelect("status", "Situação", ["pendente", "pago"])}
+
+              <button type="submit" className="primary">
+                <Plus size={18} /> Adicionar conta
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL 6: NOVA CATEGORIA ================= */}
+      {categoryModalOpen && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setCategoryModalOpen(false)}
+        >
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Nova categoria</h3>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setCategoryModalOpen(false)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form
+              className="stack"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  await save("categories", {
+                    name: form.name.trim(),
+                    kind: form.kind || "gasto",
+                  });
+                  setCategoryModalOpen(false);
+                } catch (err) {
+                  setError(
+                    err instanceof Error ? err.message : "Erro ao salvar."
+                  );
+                }
+              }}
+            >
+              {renderInput("name", "Nome da categoria", "text", "Ex: Alimentação")}
+              {renderSelect("kind", "Aplicação", ["gasto", "investimento"])}
+
+              <button type="submit" className="primary">
+                <Plus size={18} /> Criar categoria
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL 7: COMPRA OU ASSINATURA NO CARTÃO ================= */}
       {cardModal === "purchase" && (
         <div className="modal-backdrop" onClick={() => setCardModal(null)}>
           <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
@@ -1391,7 +1953,6 @@ export default function Dashboard() {
               </button>
             </div>
 
-            {/* Seletor claro: Compra Parcelada vs Assinatura Mensal (sem parcelas) */}
             <div className="tabs modal-tabs">
               <button
                 type="button"
@@ -1496,10 +2057,20 @@ export default function Dashboard() {
 
               {purchaseMode === "installment" ? (
                 <>
-                  {renderInput("amount", "Valor total da compra (R$)", "number", "0,00")}
+                  {renderInput(
+                    "amount",
+                    "Valor total da compra (R$)",
+                    "number",
+                    "0,00"
+                  )}
                   <div className="two-inputs-row">
                     {renderInput("purchaseDate", "Data da compra", "date")}
-                    {renderInput("installments", "Número de parcelas", "number", "1")}
+                    {renderInput(
+                      "installments",
+                      "Número de parcelas",
+                      "number",
+                      "1"
+                    )}
                   </div>
                 </>
               ) : (
@@ -1531,7 +2102,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* ================= MODAL NOVO CARTÃO ================= */}
+      {/* ================= MODAL 8: NOVO CARTÃO ================= */}
       {cardModal === "newCard" && (
         <div className="modal-backdrop" onClick={() => setCardModal(null)}>
           <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
@@ -1549,17 +2120,29 @@ export default function Dashboard() {
             <form
               className="stack"
               onSubmit={async (e) => {
-                await handleSubmit(e, "cards", {
-                  name: form.name,
-                  lastDigits: form.lastDigits || "4829",
-                  closingDay: Number(form.closingDay),
-                  dueDay: Number(form.dueDay),
-                  limit: form.limit ? Number(form.limit) : null,
-                });
-                setCardModal(null);
+                e.preventDefault();
+                try {
+                  await save("cards", {
+                    name: form.name,
+                    lastDigits: form.lastDigits || "4829",
+                    closingDay: Number(form.closingDay),
+                    dueDay: Number(form.dueDay),
+                    limit: form.limit ? Number(form.limit) : null,
+                  });
+                  setCardModal(null);
+                } catch (err) {
+                  setError(
+                    err instanceof Error ? err.message : "Erro ao salvar."
+                  );
+                }
               }}
             >
-              {renderInput("name", "Nome do cartão", "text", "Ex: Santander FREE...")}
+              {renderInput(
+                "name",
+                "Nome do cartão",
+                "text",
+                "Ex: Santander FREE..."
+              )}
               <div className="two-inputs-row">
                 {renderInput("lastDigits", "Últimos 4 dígitos", "text", "4829")}
                 {renderInput("limit", "Limite total (R$)", "number", "3640")}
@@ -1577,7 +2160,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* ================= MODAL MEUS CARTÕES ================= */}
+      {/* ================= MODAL 9: MEUS CARTÕES ================= */}
       {cardModal === "manageCards" && (
         <div className="modal-backdrop" onClick={() => setCardModal(null)}>
           <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
@@ -1744,10 +2327,31 @@ function Rows({
 
 /* --- FUNÇÕES DE CÁLCULO DE CARTÃO --- */
 
-function getMonthlyCardItems(items: Item[], month: string) {
+function getBillingShift(item: Item, cards: Item[]): number {
+  if (!item.purchaseDate) return 0;
+  const card =
+    cards.find((c) => c.id === item.cardId) ||
+    (cards.length === 1 ? cards[0] : undefined);
+  const closingDay = Number(card?.closingDay || 0);
+  if (!closingDay) return 0;
+
+  const dueDay = Number(card?.dueDay || 0);
+  const purchaseDay = Number(item.purchaseDate.slice(8, 10));
+
+  // Se comprou antes do dia de fechamento, fecha no próprio mês (0); a partir do dia de fechamento, vai para o próximo ciclo (1)
+  const closingOffset = purchaseDay >= closingDay ? 1 : 0;
+
+  // Se o dia de vencimento é menor ou igual ao fechamento (ex: fecha 25, vence 05), o pagamento cai no mês seguinte ao fechamento
+  const dueOffset = dueDay > 0 && dueDay <= closingDay ? 1 : 0;
+
+  return closingOffset + dueOffset;
+}
+
+function getMonthlyCardItems(items: Item[], month: string, cards: Item[] = []) {
   return items
     .map((item) => {
-      const monthDiff = getMonthDiff(item.purchaseDate, month);
+      const effectiveDiff =
+        getMonthDiff(item.purchaseDate, month) - getBillingShift(item, cards);
       const installments = Math.max(1, Number(item.installments || 1));
 
       const isRecurringType =
@@ -1760,7 +2364,10 @@ function getMonthlyCardItems(items: Item[], month: string) {
           !item.recurrenceEnd ||
           month <= item.recurrenceEnd);
 
-      if (monthDiff < 0 || (!isRecurringActive && monthDiff >= installments)) {
+      if (
+        effectiveDiff < 0 ||
+        (!isRecurringActive && effectiveDiff >= installments)
+      ) {
         return null;
       }
 
@@ -1768,13 +2375,12 @@ function getMonthlyCardItems(items: Item[], month: string) {
         ? Number(item.amount || 0)
         : Number(item.amount || 0) / installments;
 
-      // Quantas parcelas já passaram até o mês atual (ex: Setembro -> Dezembro = 3 de 10 parcelas)
-      const paidInstallments = Math.min(installments, Math.max(0, monthDiff));
+      const currentInstallment = Math.min(installments, effectiveDiff + 1);
 
       const installmentLabel = isRecurringActive
         ? "Assinatura mensal"
         : installments > 1
-        ? `${paidInstallments} de ${installments} parcelas`
+        ? `${currentInstallment} de ${installments} parcelas`
         : "À vista";
 
       return {
@@ -1789,9 +2395,10 @@ function getMonthlyCardItems(items: Item[], month: string) {
   })[];
 }
 
-function getCardUsedLimit(items: Item[], month: string) {
+function getCardUsedLimit(items: Item[], month: string, cards: Item[] = []) {
   return items.reduce((sum, item) => {
-    const monthDiff = getMonthDiff(item.purchaseDate, month);
+    const effectiveDiff =
+      getMonthDiff(item.purchaseDate, month) - getBillingShift(item, cards);
     const installments = Math.max(1, Number(item.installments || 1));
 
     const isRecurringType =
@@ -1803,24 +2410,22 @@ function getCardUsedLimit(items: Item[], month: string) {
         item.recurrence !== "mensal por período determinado" ||
         !item.recurrenceEnd ||
         month <= item.recurrenceEnd;
-      return monthDiff >= 0 && isActive ? sum + Number(item.amount || 0) : sum;
+      return effectiveDiff >= 0 && isActive
+        ? sum + Number(item.amount || 0)
+        : sum;
     }
 
-    // Compra futura ainda não começou a ser paga: compromete o valor total
-    if (monthDiff < 0) return sum + Number(item.amount || 0);
+    if (effectiveDiff < 0) return sum + Number(item.amount || 0);
+    if (effectiveDiff >= installments) return sum;
 
-    // Todas as parcelas já foram pagas: libera 100% do limite
-    if (monthDiff >= installments) return sum;
-
-    // Desconta as parcelas que já passaram (monthDiff) e compromete apenas as restantes
-    const remainingInstallments = installments - monthDiff;
+    const remainingInstallments = installments - effectiveDiff;
     const installmentValue = Number(item.amount || 0) / installments;
     return sum + remainingInstallments * installmentValue;
   }, 0);
 }
 
-function cardMonthTotal(items: Item[], month: string) {
-  return getMonthlyCardItems(items, month).reduce(
+function cardMonthTotal(items: Item[], month: string, cards: Item[] = []) {
+  return getMonthlyCardItems(items, month, cards).reduce(
     (sum, item) => sum + item.monthlyCharge,
     0
   );

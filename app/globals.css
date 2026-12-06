@@ -82,16 +82,6 @@ button {
   font-size: 13px;
 }
 
-.captcha-note {
-  font-size: 12px;
-  line-height: 1.5;
-  color: #aab5c4;
-  background: #101724;
-  padding: 12px;
-  border-radius: 9px;
-}
-
-.cf-turnstile,
 .turnstile-box {
   width: 100%;
   min-height: 65px;
@@ -109,7 +99,6 @@ button {
 }
 
 .stack label,
-.form-grid label,
 .month-picker {
   display: grid;
   gap: 7px;
@@ -119,8 +108,6 @@ button {
 
 .stack input,
 .stack select,
-.form-grid input,
-.form-grid select,
 .month-picker input {
   width: 100%;
   background: #0d1420;
@@ -132,39 +119,49 @@ button {
 }
 
 .stack input:focus,
-.form-grid input:focus,
-.form-grid select:focus {
+.stack select:focus {
   border-color: var(--accent);
 }
 
-.tabs {
+.tabs,
+.three-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
   background: #0d1420;
   border-radius: 10px;
   padding: 4px;
+  gap: 4px;
 }
 
-.tabs button {
+.three-tabs {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.tabs button,
+.three-tabs button {
   border: 0;
   background: transparent;
   color: var(--muted);
-  padding: 10px;
+  padding: 10px 6px;
   border-radius: 8px;
   font-weight: 600;
+  font-size: 13px;
 }
 
-.tabs button.active {
+.tabs button.active,
+.three-tabs button.active {
   background: var(--panel2);
   color: white;
 }
 
-.tabs button.active.expense-tab {
+.tabs button.active.expense-tab,
+.three-tabs button.active.expense-tab {
   background: rgba(255, 107, 129, 0.18);
   color: var(--red);
 }
 
-.tabs button.active.income-tab {
+.tabs button.active.income-tab,
+.three-tabs button.active.income-tab {
   background: rgba(49, 199, 161, 0.18);
   color: var(--green);
 }
@@ -192,7 +189,8 @@ button {
 }
 
 .primary:disabled {
-  opacity: 0.6;
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .secondary {
@@ -319,47 +317,50 @@ button {
   padding: 9px 11px;
 }
 
-/* ================= CARD ESTILO BANCO (HOME) ================= */
-.bank-card {
-  background: linear-gradient(135deg, #2b245c 0%, #171d2e 65%, #131926 100%);
-  border: 1px solid #3a346e;
-  border-radius: 20px;
-  padding: 24px;
+/* ================= HERO CARD ESTILO SANTANDER (HOME E GASTOS) ================= */
+.santander-hero-card {
+  background: linear-gradient(160deg, #32276b 0%, #1b1f33 65%, #141a29 100%);
+  border: 1px solid #433a82;
+  border-radius: 22px;
+  padding: 20px 22px 24px;
   margin-bottom: 20px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.35);
 }
 
-.bank-card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 16px;
+.santander-hero-card.expense-theme {
+  background: linear-gradient(160deg, #381e2c 0%, #1b1f30 65%, #141a29 100%);
+  border-color: #633146;
 }
 
-.bank-label {
-  font-size: 13px;
-  color: #c2bdf2;
-  font-weight: 500;
-}
-
-.bank-balance-row {
+.sh-top-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-top: 6px;
+  justify-content: space-between;
+  margin-bottom: 10px;
 }
 
-.bank-balance {
-  font: 800 32px Manrope;
-  letter-spacing: -0.5px;
-  color: #ffffff;
+.sh-account-pill {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.8);
+  padding-bottom: 4px;
+  border-bottom: 2px solid var(--accent);
 }
 
-.bank-icon-btn {
+.expense-theme .sh-account-pill {
+  border-bottom-color: var(--red);
+}
+
+.sh-top-icons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sh-ghost-icon {
   background: rgba(255, 255, 255, 0.08);
   border: 0;
-  color: #dcd8ff;
+  color: #ffffff;
   width: 34px;
   height: 34px;
   border-radius: 50%;
@@ -367,110 +368,157 @@ button {
   place-items: center;
 }
 
-.bank-icon-btn:hover {
+.sh-ghost-icon:hover {
   background: rgba(255, 255, 255, 0.16);
 }
 
-.bank-quick-actions {
+.sh-center-block {
   display: flex;
-  gap: 10px;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 8px 0 22px;
 }
 
-.bank-pill-btn {
+.sh-label {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.82);
+  font-weight: 500;
+}
+
+.sh-main-balance {
+  font: 800 34px Manrope;
+  letter-spacing: -0.6px;
+  color: #ffffff;
+  margin: 4px 0 6px;
+}
+
+.sh-subline {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.sh-subline b {
+  color: #ffffff;
+}
+
+.sh-month-flow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: #b4bdd0;
+  margin-top: 8px;
+}
+
+.sh-extract-link {
+  margin-top: 14px;
+  background: transparent;
   border: 0;
-  border-radius: 99px;
-  padding: 10px 16px;
+  color: #ffffff;
   font-size: 13px;
   font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  padding: 4px 8px;
 }
 
-.bank-pill-btn.income {
-  background: rgba(49, 199, 161, 0.18);
-  color: var(--green);
-}
-
-.bank-pill-btn.expense {
-  background: rgba(255, 107, 129, 0.18);
-  color: var(--red);
-}
-
-.balance-edit-form {
-  display: flex;
+.sh-circle-actions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
   gap: 10px;
-  margin-top: 16px;
-  max-width: 440px;
+  max-width: 460px;
+  margin: 0 auto;
 }
 
-.balance-edit-form input {
-  flex: 1;
-  background: #0d1420;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  color: white;
-  padding: 10px 12px;
+.sh-circle-actions.two-actions {
+  grid-template-columns: repeat(2, 1fr);
+  max-width: 240px;
 }
 
-.bank-card-footer {
+.sh-circle-item {
+  background: transparent;
+  border: 0;
   display: flex;
-  gap: 28px;
-  margin-top: 22px;
-  padding-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #f1f5f9;
+  padding: 0;
 }
 
-.bank-card-footer small {
-  display: block;
-  font-size: 11px;
-  color: #a9b2c7;
-  margin-bottom: 3px;
+.sh-circle {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.94);
+  color: #1f1b4d;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s ease;
 }
 
-.bank-card-footer span {
-  font-weight: 700;
-  font-size: 15px;
+.expense-theme .sh-circle {
+  color: #5c192b;
 }
 
-/* ================= BANNER DE DESTAQUE (MENU GASTOS) ================= */
-.highlight-stat-banner {
-  background: linear-gradient(135deg, #2c1b29 0%, #191d2b 100%);
-  border: 1px solid #572b3b;
-  border-radius: 18px;
-  padding: 22px 24px;
+.sh-circle-item:hover .sh-circle {
+  transform: translateY(-2px);
+}
+
+.sh-circle-item small {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ================= BARRAS DE AÇÃO E PRÉVIA ================= */
+.section-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
   margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.section-action-bar .stat {
+  flex: 1;
+  min-width: 220px;
+}
+
+.invest-actions-row {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.invest-actions-row > button {
+  flex: 1;
+  min-width: 190px;
+}
+
+.preview-balance-box {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  background: #0d1420;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 16px;
 }
 
-.highlight-eyebrow {
+.preview-balance-box small {
+  display: block;
   font-size: 11px;
-  letter-spacing: 1.2px;
-  color: #ff9aa8;
-  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 2px;
 }
 
-.highlight-stat-info h2 {
-  margin: 4px 0 6px;
-  font: 600 15px Manrope;
-  color: #e2e8f0;
-}
-
-.highlight-value {
-  font: 800 30px Manrope;
-  color: var(--red);
-}
-
-.highlight-stat-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
-  background: rgba(255, 107, 129, 0.14);
-  color: var(--red);
-  display: grid;
-  place-items: center;
+.preview-balance-box span,
+.preview-balance-box strong {
+  font: 700 16px Manrope;
 }
 
 /* ================= STATS & PANELS ================= */
@@ -595,17 +643,6 @@ button {
   text-align: center;
   color: var(--muted);
   font-size: 13px;
-}
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  align-items: end;
-}
-
-.form-grid .primary {
-  min-height: 44px;
 }
 
 .table-wrap {
@@ -1077,9 +1114,6 @@ tr:last-child td {
   .two-col {
     grid-template-columns: 1fr;
   }
-  .form-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 768px) {
@@ -1173,17 +1207,24 @@ tr:last-child td {
     display: none;
   }
 
-  .bank-balance {
-    font-size: 28px;
+  .sh-main-balance {
+    font-size: 30px;
   }
 
-  .stats {
+  .sh-circle {
+    width: 50px;
+    height: 50px;
+  }
+
+  .stats,
+  .stats.two-stats {
     grid-template-columns: 1fr;
     gap: 10px;
   }
 
-  .form-grid {
-    grid-template-columns: 1fr;
+  .section-action-bar > button,
+  .invest-actions-row > button {
+    width: 100%;
   }
 
   .mobile-bottom-nav {
@@ -1210,10 +1251,10 @@ tr:last-child td {
     align-items: center;
     justify-content: center;
     gap: 4px;
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 500;
     height: 100%;
-    padding: 0;
+    padding: 0 2px;
   }
 
   .mobile-bottom-nav > button.active {
@@ -1260,11 +1301,41 @@ tr:last-child td {
   }
 }
 
-@media (max-width: 390px) {
-  .cf-turnstile iframe,
-  .turnstile-box iframe,
-  iframe[src*="challenges.cloudflare.com"] {
-    transform: scale(0.9);
-    transform-origin: center;
-  }
+.vcc-top-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.vcc-cycle-period {
+  display: block;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.92);
+  margin-top: 3px;
+}
+
+.vcc-status-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+
+.vcc-status-badge.open {
+  background: rgba(49, 199, 161, 0.25);
+  color: #a7f3d0;
+  border: 1px solid rgba(49, 199, 161, 0.45);
+}
+
+.vcc-status-badge.closed {
+  background: rgba(245, 158, 11, 0.28);
+  color: #fde68a;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+}
+
+.vcc-status-badge.past {
+  background: rgba(15, 23, 42, 0.35);
+  color: rgba(255, 255, 255, 0.8);
 }
