@@ -36,7 +36,7 @@
       "sizes": "540x960",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "Painel principal no telemóvel"
+      "label": "Painel principal no celular"
     },
     {
       "src": "/screenshots/desktop.png",
